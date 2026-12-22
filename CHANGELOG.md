@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed — go.hocon 1.14.4: inputs that crashed the process now fail or load
+
+The parser moves from v1.14.0 to v1.14.4 (the adapters module stays at
+v1.14.0). Every input that converted before converts the same. What changes,
+for the forward converters and the reverse converters alike:
+
+- **A substitution cycle written twice no longer crashes the converter**
+  ([go.hocon#218](https://github.com/o3co/go.hocon/issues/218)):
+  `a = ${?b}` / `b = ${?a}` written twice overflowed the stack and killed the
+  process. It now resolves as Lightbend does (`{}` for the optional form, an
+  error for the required one).
+- **Input nested more than 5,000 levels deep fails with an error instead of
+  crashing** ([go.hocon#233](https://github.com/o3co/go.hocon/issues/233)).
+  This applies to HOCON input and to the JSON, YAML, TOML and .properties
+  input of the reverse converters.
+
 ## [0.9.0] - 2026-10-16
 
 ### Changed — go.hocon 1.14.0: Lightbend number reading
