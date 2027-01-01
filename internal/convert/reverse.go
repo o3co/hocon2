@@ -38,7 +38,7 @@ func RunReverse(name string, dec Decoder, args []string, stdin io.Reader, stdout
 	fs.BoolVar(&overwrite, "overwrite", false, "overwrite existing output file")
 	fs.BoolVar(&validate, "validate", false, "validate input syntax only (no output)")
 
-	fs.Usage = func() { printReverseUsage(fs, name, dec.Format(), stdout) }
+	fs.Usage = func() { writeUsage(stdout, reverseUsageText(fs, name, dec.Format())) }
 
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -103,13 +103,13 @@ func readReverseInput(args []string, stdin io.Reader) (data []byte, origin strin
 	}
 }
 
-func printReverseUsage(fs *flag.FlagSet, name, format string, w io.Writer) {
-	fmt.Fprintf(w, "Usage: %s [OPTIONS] [FILE]\n\n", name)
-	fmt.Fprintf(w, "Convert %s to HOCON.\n\n", format)
-	fmt.Fprintln(w, "If no FILE is given, reads from stdin.")
-	fmt.Fprintln(w, "\nOptions:")
-	origOut := fs.Output()
-	fs.SetOutput(w)
-	fs.PrintDefaults()
-	fs.SetOutput(origOut)
+func reverseUsageText(fs *flag.FlagSet, name, format string) string {
+	return fmt.Sprintf(`Usage: %s [OPTIONS] [FILE]
+
+Convert %s to HOCON.
+
+If no FILE is given, reads from stdin.
+
+Options:
+%s`, name, format, flagDefaults(fs))
 }

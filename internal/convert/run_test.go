@@ -13,6 +13,22 @@ import (
 	"github.com/o3co/hocon2/internal/convert"
 )
 
+func writeFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// unsetEnv unsets key for the test. t.Setenv restores the original state after.
+func unsetEnv(t *testing.T, key string) {
+	t.Helper()
+	t.Setenv(key, "")
+	if err := os.Unsetenv(key); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestRun_Stdin(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	input := `name = "from_stdin"`
@@ -41,7 +57,9 @@ func TestRun_Help(t *testing.T) {
 
 func TestRun_HelpNoFormatFlags(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	convert.Run("hocon2yaml", convert.YAMLEncoder{}, []string{"--help"}, strings.NewReader(""), &stdout, &stderr)
+	if err := convert.Run("hocon2yaml", convert.YAMLEncoder{}, []string{"--help"}, strings.NewReader(""), &stdout, &stderr); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 	output := stdout.String()
 	if strings.Contains(output, "-compact") {
 		t.Error("YAML help should not show -compact flag")
@@ -72,10 +90,10 @@ func TestRun_MultipleFiles(t *testing.T) {
 	dir := t.TempDir()
 
 	base := filepath.Join(dir, "base.conf")
-	os.WriteFile(base, []byte("name = \"base\"\nport = 8080"), 0644)
+	writeFile(t, base, "name = \"base\"\nport = 8080")
 
 	override := filepath.Join(dir, "override.conf")
-	os.WriteFile(override, []byte("name = \"override\""), 0644)
+	writeFile(t, override, "name = \"override\"")
 
 	var stdout, stderr bytes.Buffer
 	err := convert.Run("hocon2json", &convert.JSONEncoder{}, []string{base, override}, strings.NewReader(""), &stdout, &stderr)
@@ -111,7 +129,7 @@ func TestRun_InvalidHOCN(t *testing.T) {
 func TestRun_InvalidFileInMulti(t *testing.T) {
 	dir := t.TempDir()
 	valid := filepath.Join(dir, "valid.conf")
-	os.WriteFile(valid, []byte(`name = "ok"`), 0644)
+	writeFile(t, valid, `name = "ok"`)
 
 	var stdout, stderr bytes.Buffer
 	err := convert.Run("hocon2json", &convert.JSONEncoder{}, []string{valid, "/nonexistent/file.conf"}, strings.NewReader(""), &stdout, &stderr)
@@ -134,7 +152,9 @@ func TestRun_HelpFormats(t *testing.T) {
 	for _, tt := range names {
 		t.Run(tt.cmd, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
-			convert.Run(tt.cmd, &convert.JSONEncoder{}, []string{"--help"}, strings.NewReader(""), &stdout, &stderr)
+			if err := convert.Run(tt.cmd, &convert.JSONEncoder{}, []string{"--help"}, strings.NewReader(""), &stdout, &stderr); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
 			if !strings.Contains(stdout.String(), tt.expect) {
 				t.Errorf("expected %q in help output for %s, got: %s", tt.expect, tt.cmd, stdout.String())
 			}
@@ -236,7 +256,7 @@ func TestRun_OutputFile(t *testing.T) {
 func TestRun_OutputFileNoOverwrite(t *testing.T) {
 	dir := t.TempDir()
 	outPath := filepath.Join(dir, "existing.json")
-	os.WriteFile(outPath, []byte("old content"), 0644)
+	writeFile(t, outPath, "old content")
 
 	var stdout, stderr bytes.Buffer
 	err := convert.Run("hocon2json", &convert.JSONEncoder{}, []string{"-o", outPath}, strings.NewReader(`name = "test"`), &stdout, &stderr)
@@ -248,7 +268,7 @@ func TestRun_OutputFileNoOverwrite(t *testing.T) {
 func TestRun_OutputFileOverwrite(t *testing.T) {
 	dir := t.TempDir()
 	outPath := filepath.Join(dir, "existing.json")
-	os.WriteFile(outPath, []byte("old content"), 0644)
+	writeFile(t, outPath, "old content")
 
 	var stdout, stderr bytes.Buffer
 	err := convert.Run("hocon2json", &convert.JSONEncoder{}, []string{"-o", outPath, "-overwrite"}, strings.NewReader(`name = "test"`), &stdout, &stderr)
@@ -273,14 +293,16 @@ func TestRun_OutputFileNoDir(t *testing.T) {
 type failingEncoder struct{}
 
 func (failingEncoder) Encode(w io.Writer, data map[string]any) error {
-	io.WriteString(w, "partial garbage")
+	if _, err := io.WriteString(w, "partial garbage"); err != nil {
+		return err
+	}
 	return errors.New("encode failed")
 }
 
 func TestRun_OutputFilePreservedOnEncodeError(t *testing.T) {
 	dir := t.TempDir()
 	outPath := filepath.Join(dir, "existing.json")
-	os.WriteFile(outPath, []byte("old content"), 0644)
+	writeFile(t, outPath, "old content")
 
 	var stdout, stderr bytes.Buffer
 	err := convert.Run("hocon2json", failingEncoder{}, []string{"-o", outPath, "-overwrite"}, strings.NewReader(`name = "test"`), &stdout, &stderr)
@@ -420,7 +442,7 @@ func TestRun_ValidateInvalid(t *testing.T) {
 func TestRun_ValidateFile(t *testing.T) {
 	dir := t.TempDir()
 	f := filepath.Join(dir, "valid.conf")
-	os.WriteFile(f, []byte(`name = "test"`), 0644)
+	writeFile(t, f, `name = "test"`)
 
 	var stdout, stderr bytes.Buffer
 	err := convert.Run("hocon2json", &convert.JSONEncoder{}, []string{"-validate", f}, strings.NewReader(""), &stdout, &stderr)
@@ -449,7 +471,9 @@ func TestRun_ValidateIgnoresOutputFlag(t *testing.T) {
 
 func TestRun_ValidateShowsInHelp(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	convert.Run("hocon2json", &convert.JSONEncoder{}, []string{"--help"}, strings.NewReader(""), &stdout, &stderr)
+	if err := convert.Run("hocon2json", &convert.JSONEncoder{}, []string{"--help"}, strings.NewReader(""), &stdout, &stderr); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 	if !strings.Contains(stdout.String(), "-validate") {
 		t.Errorf("expected -validate in help output, got: %s", stdout.String())
 	}
@@ -457,24 +481,16 @@ func TestRun_ValidateShowsInHelp(t *testing.T) {
 
 func TestRun_EnvFile(t *testing.T) {
 	for _, k := range []string{"MY_HOST", "MY_PORT"} {
-		orig, existed := os.LookupEnv(k)
-		t.Cleanup(func() {
-			if existed {
-				os.Setenv(k, orig)
-			} else {
-				os.Unsetenv(k)
-			}
-		})
-		os.Unsetenv(k) // ensure loadEnvFile can set these (it won't overwrite existing vars)
+		unsetEnv(t, k) // ensure loadEnvFile can set these (it won't overwrite existing vars)
 	}
 
 	dir := t.TempDir()
 
 	envFile := filepath.Join(dir, ".env")
-	os.WriteFile(envFile, []byte("MY_HOST=example.com\nMY_PORT=3000\n"), 0644)
+	writeFile(t, envFile, "MY_HOST=example.com\nMY_PORT=3000\n")
 
 	confFile := filepath.Join(dir, "app.conf")
-	os.WriteFile(confFile, []byte("host = ${MY_HOST}\nport = ${MY_PORT}"), 0644)
+	writeFile(t, confFile, "host = ${MY_HOST}\nport = ${MY_PORT}")
 
 	var stdout, stderr bytes.Buffer
 	err := convert.Run("hocon2json", &convert.JSONEncoder{}, []string{"-env-file", envFile, confFile}, strings.NewReader(""), &stdout, &stderr)
@@ -500,21 +516,13 @@ func TestRun_EnvFileMissing(t *testing.T) {
 
 func TestRun_EnvFileComments(t *testing.T) {
 	for _, k := range []string{"HOCON2_TEST_KEY"} {
-		orig, existed := os.LookupEnv(k)
-		t.Cleanup(func() {
-			if existed {
-				os.Setenv(k, orig)
-			} else {
-				os.Unsetenv(k)
-			}
-		})
-		os.Unsetenv(k)
+		unsetEnv(t, k)
 	}
 
 	dir := t.TempDir()
 
 	envFile := filepath.Join(dir, ".env")
-	os.WriteFile(envFile, []byte("# comment\nHOCON2_TEST_KEY=value\n\n# another comment\n"), 0644)
+	writeFile(t, envFile, "# comment\nHOCON2_TEST_KEY=value\n\n# another comment\n")
 
 	var stdout, stderr bytes.Buffer
 	err := convert.Run("hocon2json", &convert.JSONEncoder{}, []string{"-env-file", envFile}, strings.NewReader("k = ${HOCON2_TEST_KEY}"), &stdout, &stderr)
@@ -528,21 +536,13 @@ func TestRun_EnvFileComments(t *testing.T) {
 
 func TestRun_EnvFileQuotedValues(t *testing.T) {
 	for _, k := range []string{"HOCON2_TEST_KEY"} {
-		orig, existed := os.LookupEnv(k)
-		t.Cleanup(func() {
-			if existed {
-				os.Setenv(k, orig)
-			} else {
-				os.Unsetenv(k)
-			}
-		})
-		os.Unsetenv(k)
+		unsetEnv(t, k)
 	}
 
 	dir := t.TempDir()
 
 	envFile := filepath.Join(dir, ".env")
-	os.WriteFile(envFile, []byte(`HOCON2_TEST_KEY="quoted value"`+"\n"), 0644)
+	writeFile(t, envFile, `HOCON2_TEST_KEY="quoted value"`+"\n")
 
 	var stdout, stderr bytes.Buffer
 	err := convert.Run("hocon2json", &convert.JSONEncoder{}, []string{"-env-file", envFile}, strings.NewReader("k = ${HOCON2_TEST_KEY}"), &stdout, &stderr)
@@ -556,21 +556,13 @@ func TestRun_EnvFileQuotedValues(t *testing.T) {
 
 func TestRun_EnvFileExportPrefix(t *testing.T) {
 	for _, k := range []string{"HOCON2_TEST_KEY"} {
-		orig, existed := os.LookupEnv(k)
-		t.Cleanup(func() {
-			if existed {
-				os.Setenv(k, orig)
-			} else {
-				os.Unsetenv(k)
-			}
-		})
-		os.Unsetenv(k)
+		unsetEnv(t, k)
 	}
 
 	dir := t.TempDir()
 
 	envFile := filepath.Join(dir, ".env")
-	os.WriteFile(envFile, []byte("export HOCON2_TEST_KEY=exported\n"), 0644)
+	writeFile(t, envFile, "export HOCON2_TEST_KEY=exported\n")
 
 	var stdout, stderr bytes.Buffer
 	err := convert.Run("hocon2json", &convert.JSONEncoder{}, []string{"-env-file", envFile}, strings.NewReader("k = ${HOCON2_TEST_KEY}"), &stdout, &stderr)
@@ -587,7 +579,9 @@ func TestRun_EnvFileExportPrefix(t *testing.T) {
 
 func TestRun_EnvFileShowsInHelp(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	convert.Run("hocon2json", &convert.JSONEncoder{}, []string{"--help"}, strings.NewReader(""), &stdout, &stderr)
+	if err := convert.Run("hocon2json", &convert.JSONEncoder{}, []string{"--help"}, strings.NewReader(""), &stdout, &stderr); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 	if !strings.Contains(stdout.String(), "-env-file") {
 		t.Errorf("expected -env-file in help output, got: %s", stdout.String())
 	}

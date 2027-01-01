@@ -11,6 +11,8 @@ type YAMLEncoder struct{}
 
 func (YAMLEncoder) Encode(w io.Writer, data map[string]any) error {
 	enc := yaml.NewEncoder(w)
-	defer enc.Close()
-	return enc.Encode(data)
+	if err := enc.Encode(data); err != nil {
+		return err
+	}
+	return enc.Close()
 }

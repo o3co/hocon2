@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The version stamped in the released binaries (`go version -m hocon2json`) no
+  longer ends in `+dirty`.
+
 ## [0.10.0] - 2027-01-02
 
 ### Changed — go.hocon 1.15.0: substitutions and merges read as in Lightbend 1.4.10

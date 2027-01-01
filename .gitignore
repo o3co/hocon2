@@ -5,6 +5,9 @@
 /hocon2properties
 *.exe
 
+# goreleaser output; if untracked, Go stamps the released binaries "+dirty"
+/dist/
+
 # IDE
 .idea/
 .vscode/
