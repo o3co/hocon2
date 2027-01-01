@@ -6,6 +6,51 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed — go.hocon 1.14.5: values no longer lost; crashes become errors; nesting capped at 5,000 levels
+
+The parser moves from v1.14.0 to v1.14.5 (the adapters module stays at
+v1.14.0). What changes:
+
+- **What `b = ${x}` gives is no longer lost when a later line adds to `b`.**
+  With `x = { k = 1 }`, the lines `b = ${x}` and `b.c = 1` converted to
+  `{ "c": 1 }`; `k` is now there too. The same config also lost values when
+  it was included under a key. Other merges of three or more values can still
+  lose the lowest
+  ([xx.hocon#125](https://github.com/o3co/xx.hocon/issues/125)).
+- **BREAKING: if that `${x}` has no value, the conversion now fails** with
+  `unresolved substitution`, as in Lightbend. The later line used to hide it.
+  **Workaround**: write `b = ${?x}`.
+- **A substitution cycle written twice no longer crashes the converter**
+  ([go.hocon#218](https://github.com/o3co/go.hocon/issues/218)):
+  `a = ${?b}` / `b = ${?a}` written twice overflowed the stack and killed the
+  process. It now converts as Lightbend loads it (`{}` for the optional form,
+  an error for the required one). This reaches the forward converters
+  (`hocon2json` and siblings) and `json2hocon` on non-strict input, the
+  inputs that can hold substitutions.
+- **BREAKING: input nested more than 5,000 levels deep fails with an error**
+  ([go.hocon#233](https://github.com/o3co/go.hocon/issues/233)). Past about
+  860,000 levels such input crashed the process; between 5,001 levels and
+  that depth it converted, and now it fails. Lightbend loads about 3,300
+  nested objects and 4,200 nested arrays, so every config Lightbend loads
+  still converts, except a dotted key path of 5,002 to about 9,750 segments,
+  which Lightbend cannot render either. The limit applies to HOCON input and
+  to the JSON, YAML and TOML input of the reverse converters. `.properties`
+  input is unchanged: its keys were already limited to 64 path segments.
+- Values built while resolving substitutions are limited too, to 100,000
+  levels. This can only be reached by assignments that nest an earlier value
+  of the same key again and again (`a = [[… ${?a} …]]`, repeated); such input
+  now fails even when no single assignment is nested 5,000 levels deep.
+- Not visible in hocon2: the 1.14.1 `Unmarshal` fixes for non-string map keys
+  and unsigned integers, the 1.14.2 `requireunit` struct tag and the 1.14.3
+  `RenderJSONForTest` change apply to APIs hocon2 does not use.
+
+Full detail in the go.hocon release notes for
+[v1.14.1](https://github.com/o3co/go.hocon/releases/tag/v1.14.1),
+[v1.14.2](https://github.com/o3co/go.hocon/releases/tag/v1.14.2),
+[v1.14.3](https://github.com/o3co/go.hocon/releases/tag/v1.14.3),
+[v1.14.4](https://github.com/o3co/go.hocon/releases/tag/v1.14.4) and
+[v1.14.5](https://github.com/o3co/go.hocon/releases/tag/v1.14.5).
+
 ## [0.9.0] - 2026-10-16
 
 ### Changed — go.hocon 1.14.0: Lightbend number reading
