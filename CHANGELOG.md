@@ -6,48 +6,68 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
-### Changed — go.hocon 1.14.5: values no longer lost; crashes become errors; nesting capped at 5,000 levels
+### Changed — go.hocon 1.15.0: substitutions and merges read as in Lightbend 1.4.10
 
-The parser moves from v1.14.0 to v1.14.5 (the adapters module stays at
-v1.14.0). What changes:
+The parser and adapters move from v1.14.0 to v1.15.0. Most configs convert the
+same; some that converted before are now an error, and a few give another
+value. "Before" means hocon2 0.9.0.
 
-- **What `b = ${x}` gives is no longer lost when a later line adds to `b`.**
-  With `x = { k = 1 }`, the lines `b = ${x}` and `b.c = 1` converted to
-  `{ "c": 1 }`; `k` is now there too. The same config also lost values when
-  it was included under a key. Other merges of three or more values can still
-  lose the lowest
-  ([xx.hocon#125](https://github.com/o3co/xx.hocon/issues/125)).
-- **BREAKING: if that `${x}` has no value, the conversion now fails** with
-  `unresolved substitution`, as in Lightbend. The later line used to hide it.
-  **Workaround**: write `b = ${?x}`.
-- **A substitution cycle written twice no longer crashes the converter**
+**Output that changes without an error.** Look for these first, or convert
+your files with both versions and compare. They apply to all four forward
+converters.
+
+| In a config | 0.9.0 | Now | To keep the old output |
+| --- | --- | --- | --- |
+| `a = -.5` | the number `-0.5` | the string `"-.5"` | `a = -0.5` |
+| `b = ${x}`, then `b.c = 1` (with `x = { k = 1 }`) | `{ "c": 1 }`: `k` was lost | `{ "c": 1, "k": 1 }` | Remove `b = ${x}` |
+| `a = { x = 1 }`, `a = ${?UNSET}`, `a = { y = 2 }` | `{ "y": 2 }` | `{ "x": 1, "y": 2 }` | `a = null` before the last line |
+| `a = 1`, `a = ${?UNSET1}`, `a = ${?UNSET2}` | `a` is missing | `1` | Remove `a = 1` |
+| `c = ${d}`, then `c.x += 1` and `c.x += 2` on two lines (with `d { x = [] }`) | `[1, 2]` | `[2]`: the first append is lost | `c { x += 1, x += 2 }` |
+| `a = [init]`, `a = [${?a}, x]` | `[["init"], "x"]` | `["x"]` | `a0 = [init]`, `a = [${a0}, x]`; to extend the list, `a = ${?a} [x]` |
+| `${?a . b}` | finds what `a.b = 1` sets | finds what `a . b = 1` sets, or nothing | `${?a.b}` |
+| Two files: `a { helper = 0 }` in the first; `a = null`, then `a = { x = 1 }` in the second | `{ "helper": 0, "x": 1 }` | `{ "x": 1 }`: the `null` hides the first file's `a` | Remove `a = null` |
+
+**Input that no longer converts:**
+
+| In a config | Write instead |
+| --- | --- |
+| A tab or another control character inside `"…"`, in HOCON and in `json2hocon` input | An escape, `"a\tb"` |
+| `a = -.5e+3` | `a = -0.5e+3` |
+| `b = ${a}`, where `a = ${?UNSET}` has no value | `b = ${?a}`, or a default for `a` |
+| `b = ${x}`, then `b.c = 1`, where `x` has no value | `b = ${?x}` |
+| `a = ${?UNSET} ${x}`, where `x` is a list or an object | No space: `a = ${?UNSET}${x}` |
+| `o = { old = ${o}, v = 2 }` or `a = [${a}, x]`: a required reference to the key it is written in | Give the earlier value its own key: `o0 { v = 1 }`, `o = { old = ${o0}, v = 2 }` |
+| `a = ${b.k}` on a line before `b = 5` and `b = { k = ${c} }` | Move `a` below `b`, or remove `b = 5` |
+| `a = [1] text`, when a later line sets `a` again (it was already an error otherwise) | Remove the line |
+| `+=` inside a list: `l = [{ k += 1 }]` | `l = [{ k = [1] }]` |
+| `include "x.conf" b = 2` on one line | A newline or a comma before `b` |
+| `${x//y}`, `${?x//y}` | `${"x//y"}`, `${?"x//y"}` |
+| `${a . b}` | `${a.b}` |
+| More than 5,000 levels of nesting, in HOCON, JSON, YAML or TOML input ([go.hocon#233](https://github.com/o3co/go.hocon/issues/233)) | Fewer levels |
+
+**What works now:**
+
+- `json2hocon` reads an emoji written as an escaped pair
+  (`"\uD83D\uDE00"`), as most JSON writers produce it; it was a parse error.
+  The same escape works in HOCON input.
+- A substitution cycle written twice no longer crashes the converter
   ([go.hocon#218](https://github.com/o3co/go.hocon/issues/218)):
-  `a = ${?b}` / `b = ${?a}` written twice overflowed the stack and killed the
-  process. It now converts as Lightbend loads it (`{}` for the optional form,
-  an error for the required one). This reaches the forward converters
-  (`hocon2json` and siblings) and `json2hocon` on non-strict input, the
-  inputs that can hold substitutions.
-- **BREAKING: input nested more than 5,000 levels deep fails with an error**
-  ([go.hocon#233](https://github.com/o3co/go.hocon/issues/233)). Past about
-  860,000 levels such input crashed the process; between 5,001 levels and
-  that depth it converted, and now it fails. Lightbend loads about 3,300
-  nested objects and 4,200 nested arrays, so every config Lightbend loads
-  still converts, except a dotted key path of 5,002 to about 9,750 segments,
-  which Lightbend cannot render either. The limit applies to HOCON input and
-  to the JSON, YAML and TOML input of the reverse converters. `.properties`
-  input is unchanged: its keys were already limited to 64 path segments.
-- Values built while resolving substitutions are limited too, to 100,000
-  levels. This can only be reached by assignments that nest an earlier value
-  of the same key again and again (`a = [[… ${?a} …]]`, repeated); such input
-  now fails even when no single assignment is nested 5,000 levels deep.
-- Not visible in hocon2: the 1.14.1 `Unmarshal` fixes for non-string map keys
-  and unsigned integers, the 1.14.2 `requireunit` struct tag and the 1.14.3
-  `RenderJSONForTest` change apply to APIs hocon2 does not use.
+  `a = ${?b}` / `b = ${?a}` twice converts to `{}`. A large web of such cycles
+  stops with `resolution limit exceeded`.
+- `r = ${x.u}` finds a key of `x = { u = 2 } { v = 3 }`; it was an
+  `unresolved substitution` error.
+- An error inside an included file names that file.
 
-Full detail in the go.hocon release notes for
-[v1.14.1](https://github.com/o3co/go.hocon/releases/tag/v1.14.1),
-[v1.14.2](https://github.com/o3co/go.hocon/releases/tag/v1.14.2),
-[v1.14.3](https://github.com/o3co/go.hocon/releases/tag/v1.14.3),
+**Reverse converters** (`json2hocon` and siblings) write a control character as
+an escape (`\u0001`), where they wrote it raw: go.hocon 1.15 and Lightbend
+reject a raw one inside `"…"`. Other strings are written as before.
+
+**Speed:** converting takes longer, up to about 1.6 times as long in our
+measurement: 97 ms instead of 59 ms for a 1 MB file with 24,000 substitutions.
+
+Rarer cases, and the reasons, are in the go.hocon release notes for
+[v1.15.0](https://github.com/o3co/go.hocon/releases/tag/v1.15.0) and, for the
+1.14 patches this also brings in,
 [v1.14.4](https://github.com/o3co/go.hocon/releases/tag/v1.14.4) and
 [v1.14.5](https://github.com/o3co/go.hocon/releases/tag/v1.14.5).
 
