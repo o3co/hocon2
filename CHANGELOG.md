@@ -6,15 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.10.0] - 2027-01-02
+
 ### Changed — go.hocon 1.15.0: substitutions and merges read as in Lightbend 1.4.10
 
 The parser and adapters move from v1.14.0 to v1.15.0. Most configs convert the
 same; some that converted before are now an error, and a few give another
 value. "Before" means hocon2 0.9.0.
 
-**Output that changes without an error.** Look for these first, or convert
-your files with both versions and compare. They apply to all four forward
-converters.
+**BREAKING: output that changes without an error.** Look for these first, or
+convert your files with both versions and compare. They apply to all four
+forward converters.
 
 | In a config | 0.9.0 | Now | To keep the old output |
 | --- | --- | --- | --- |
@@ -27,7 +29,7 @@ converters.
 | `${?a . b}` | finds what `a.b = 1` sets | finds what `a . b = 1` sets, or nothing | `${?a.b}` |
 | Two files: `a { helper = 0 }` in the first; `a = null`, then `a = { x = 1 }` in the second | `{ "helper": 0, "x": 1 }` | `{ "x": 1 }`: the `null` hides the first file's `a` | Remove `a = null` |
 
-**Input that no longer converts:**
+**BREAKING: input that no longer converts:**
 
 | In a config | Write instead |
 | --- | --- |
