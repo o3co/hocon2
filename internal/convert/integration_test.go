@@ -108,7 +108,7 @@ func TestCLI_OutputFileNoOverwrite(t *testing.T) {
 	bin := buildBinary(t, "hocon2json")
 	dir := t.TempDir()
 	outPath := filepath.Join(dir, "existing.json")
-	os.WriteFile(outPath, []byte("old"), 0644)
+	writeFile(t, outPath, "old")
 
 	cmd := exec.Command(bin, "-o", outPath)
 	cmd.Stdin = strings.NewReader(`name = "test"`)
@@ -123,10 +123,10 @@ func TestCLI_MultipleFiles(t *testing.T) {
 	dir := t.TempDir()
 
 	base := filepath.Join(dir, "base.conf")
-	os.WriteFile(base, []byte("name = \"base\"\nport = 8080"), 0644)
+	writeFile(t, base, "name = \"base\"\nport = 8080")
 
 	override := filepath.Join(dir, "override.conf")
-	os.WriteFile(override, []byte("name = \"override\""), 0644)
+	writeFile(t, override, "name = \"override\"")
 
 	cmd := exec.Command(bin, base, override)
 	var stdout, stderr bytes.Buffer

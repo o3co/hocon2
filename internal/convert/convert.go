@@ -40,7 +40,7 @@ func Run(name string, enc Encoder, args []string, stdin io.Reader, stdout, stder
 		fr.RegisterFlags(fs)
 	}
 
-	fs.Usage = func() { printUsage(fs, name, stdout) }
+	fs.Usage = func() { writeUsage(stdout, usageText(fs, name)) }
 
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -97,8 +97,9 @@ func writeOutputFile(path string, overwrite bool, write func(io.Writer) error) (
 	}
 	defer func() {
 		if err != nil {
-			tmp.Close()
-			os.Remove(tmp.Name())
+			// Best effort: err already holds the failure to report.
+			_ = tmp.Close()
+			_ = os.Remove(tmp.Name())
 		}
 	}()
 
@@ -190,19 +191,32 @@ func parseInput(name string, args []string, stdin io.Reader) (*hocon.Config, err
 	}
 }
 
-func printUsage(fs *flag.FlagSet, name string, w io.Writer) {
-	fmt.Fprintf(w, "Usage: %s [OPTIONS] [FILE...]\n", name)
-	fmt.Fprintln(w)
-	fmt.Fprintf(w, "Convert HOCON to %s.\n", formatName(name))
-	fmt.Fprintln(w)
-	fmt.Fprintln(w, "If no FILE is given, reads from stdin.")
-	fmt.Fprintln(w, "If multiple FILEs are given, they are merged (last file takes precedence).")
-	fmt.Fprintln(w)
-	fmt.Fprintln(w, "Options:")
+func usageText(fs *flag.FlagSet, name string) string {
+	return fmt.Sprintf(`Usage: %s [OPTIONS] [FILE...]
+
+Convert HOCON to %s.
+
+If no FILE is given, reads from stdin.
+If multiple FILEs are given, they are merged (last file takes precedence).
+
+Options:
+%s`, name, formatName(name), flagDefaults(fs))
+}
+
+// flagDefaults returns what fs.PrintDefaults prints.
+func flagDefaults(fs *flag.FlagSet) string {
+	var b strings.Builder
 	origOut := fs.Output()
-	fs.SetOutput(w)
+	fs.SetOutput(&b)
 	fs.PrintDefaults()
 	fs.SetOutput(origOut)
+	return b.String()
+}
+
+// writeUsage writes help text. flag calls Usage without taking an error back,
+// so a failed write has nowhere to be reported.
+func writeUsage(w io.Writer, text string) {
+	_, _ = io.WriteString(w, text)
 }
 
 func formatName(name string) string {
